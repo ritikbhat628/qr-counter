@@ -903,7 +903,11 @@
     const data = await res.json();
 
     const existing = campaignsMap.get(slug) || { ...DEFAULT_CAMPAIGN, slug };
-    campaignsMap.set(slug, { ...existing, count: Number(data.count) || 0 });
+    campaignsMap.set(slug, {
+  ...existing,
+  count: Number(data.count) || 0,
+  logs: Array.isArray(data.logs) ? data.logs : []
+});
     renderDashboard();
   } catch (err) {
     console.error('Failed to sync Redis stats:', err);
