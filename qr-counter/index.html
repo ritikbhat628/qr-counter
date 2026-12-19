@@ -255,11 +255,40 @@
             <span class="font-mono text-[11px] text-neutral-500">recent scans</span>
             <span id="recentScansBadge" class="font-mono text-[10px] text-neutral-400">0 events</span>
           </div>
-          <div id="recentScansList" class="max-h-72 divide-y divide-neutral-200 overflow-y-auto">
-            <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
-              no scans recorded yet
-            </div>
-          </div>
+function renderRecentScans() {
+  const recentScansBadge = document.getElementById('recentScansBadge');
+  const recentScansList = document.getElementById('recentScansList');
+  if (!recentScansBadge || !recentScansList) return;
+
+  const campaign = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
+  const logs = Array.isArray(campaign.logs) ? campaign.logs : [];
+
+  recentScansBadge.textContent = `${logs.length} ${logs.length === 1 ? 'event' : 'events'}`;
+
+  if (logs.length === 0) {
+    recentScansList.innerHTML = `
+      <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
+        no scans recorded yet
+      </div>
+    `;
+    return;
+  }
+
+  recentScansList.innerHTML = logs.map((entry) => {
+    const timeLabel = entry && entry.ts
+      ? new Date(Number(entry.ts)).toLocaleString()
+      : 'just now';
+    const uaLabel = entry && entry.ua ? String(entry.ua) : 'unknown device';
+    const safeUa = uaLabel.replace(/"/g, '&quot;');
+
+    return `
+      <div class="px-5 py-3 flex flex-col gap-0.5 font-mono text-[11px]">
+        <div class="text-neutral-800">${timeLabel}</div>
+        <div class="text-[10px] text-neutral-400 truncate" title="${safeUa}">${uaLabel}</div>
+      </div>
+    `;
+  }).join('');
+}
         </div>
 
       </section>
