@@ -615,31 +615,40 @@
       });
 
       // Recent scans feed
-      const sortedLogs = [...scanLogs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 20);
-      recentScansBadge.textContent = `${sortedLogs.length} ${sortedLogs.length === 1 ? 'event' : 'events'}`;
+const rawLogs = Array.isArray(selected.logs) ? selected.logs : [];
+const sortedLogs = [...rawLogs]
+  .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+  .slice(0, 20);
 
-      if (sortedLogs.length === 0) {
-        recentScansList.innerHTML = `
-          <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
-            no scans recorded yet
+recentScansBadge.textContent = `${sortedLogs.length} ${sortedLogs.length === 1 ? 'event' : 'events'}`;
+
+if (sortedLogs.length === 0) {
+  recentScansList.innerHTML = `
+    <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
+      no scans recorded yet
+    </div>
+  `;
+} else {
+  recentScansList.innerHTML = sortedLogs
+    .map((log) => {
+      const timeLabel = log && log.ts
+        ? new Date(Number(log.ts)).toLocaleString()
+        : 'just now';
+      const uaLabel = log && log.ua ? String(log.ua) : 'unknown device';
+      const safeUa = uaLabel.replace(/"/g, '&quot;');
+
+      return `
+        <div class="flex items-center justify-between gap-4 px-5 py-3 font-mono text-[11px]">
+          <div class="min-w-0">
+            <span class="font-medium text-[#0a0a0a]">${selected.slug || selectedSlug}</span>
+            <span class="ml-2 text-neutral-400 truncate" title="${safeUa}">${uaLabel}</span>
           </div>
-        `;
-      } else {
-        recentScansList.innerHTML = sortedLogs
-          .map(
-            (log) => `
-            <div class="flex items-center justify-between gap-4 px-5 py-3 font-mono text-[11px]">
-              <div class="min-w-0">
-                <span class="font-medium text-[#0a0a0a]">${log.slug}</span>
-                <span class="ml-2 text-neutral-400">${log.device || 'device'}</span>
-              </div>
-              <span class="shrink-0 text-neutral-500 tabular-nums">${formatTime(log.timestamp)}</span>
-            </div>
-          `
-          )
-          .join('');
-      }
-    }
+          <span class="shrink-0 text-[10px] text-neutral-400">${timeLabel}</span>
+        </div>
+      `;
+    })
+    .join('');
+}
 
     // Firestore operations (strict /artifacts/{appId}/public/data/ paths)
     async function saveCampaign(slug, targetUrl) {
