@@ -490,7 +490,7 @@
       if (!rawBase || !/^https?:\/\//i.test(rawBase)) {
         return '';
       }
-      return `${rawBase}/?qr=${encodeURIComponent(campaign.slug)}`;
+      return `${rawBase}?qr=${encodeURIComponent(campaign.slug)}&to=${encodeURIComponent(campaign.targetUrl)}`;
     }
 
     // Strictly render ONE clean QR code inside #qr-canvas-holder
@@ -913,7 +913,7 @@
     (async function boot() {
       const detected = detectPublicBaseUrl();
       if (detected) {
-        inputBaseUrl.value = detected;
+        inputBaseUrl.value = 'https://qrscancounter.vercel.app/api/scan';
       }
 
       renderDashboard();
