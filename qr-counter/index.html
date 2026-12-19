@@ -35,7 +35,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Guarantee strictly ONE crisp QR image/canvas inside the holder */
     #qr-canvas-holder {
       display: inline-flex;
       align-items: center;
@@ -53,7 +52,6 @@
       display: none !important;
     }
 
-    /* Redirect progress bar animation */
     @keyframes fillBar {
       from { width: 0%; }
       to { width: 100%; }
@@ -255,7 +253,7 @@
             <span class="font-mono text-[11px] text-neutral-500">recent scans</span>
             <span id="recentScansBadge" class="font-mono text-[10px] text-neutral-400">0 events</span>
           </div>
-        <div id="recentScansList" class="max-h-72 divide-y divide-neutral-200 overflow-y-auto"></div>
+          <div id="recentScansList" class="max-h-72 divide-y divide-neutral-200 overflow-y-auto"></div>
         </div>
 
       </section>
@@ -333,15 +331,14 @@
       increment,
     } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
-    // Default pre-loaded campaign
     const DEFAULT_CAMPAIGN = {
       slug: 'perfectwhitetee',
       targetUrl: 'https://perfectwhitetee.com',
       count: 0,
+      logs: [],
       createdAt: Date.now(),
     };
 
-    // App state
     let db = null;
     let auth = null;
     let user = null;
@@ -352,12 +349,11 @@
     campaignsMap.set(DEFAULT_CAMPAIGN.slug, { ...DEFAULT_CAMPAIGN });
     let scanLogs = [];
     let selectedSlug = DEFAULT_CAMPAIGN.slug;
-    let qrMode = 'tracked'; // 'tracked' | 'direct'
+    let qrMode = 'tracked';
     let lastEncodedString = '';
     let lastRenderedQrKey = '';
     let redirectTimer = null;
 
-    // DOM elements
     const redirectView = document.getElementById('redirectView');
     const dashboardView = document.getElementById('dashboardView');
     const redirectSlugLabel = document.getElementById('redirectSlugLabel');
@@ -398,7 +394,6 @@
     const newTargetUrlInput = document.getElementById('newTargetUrlInput');
     const toast = document.getElementById('toast');
 
-    // Helpers
     function sanitizeSlug(raw) {
       return String(raw || '')
         .trim()
@@ -450,15 +445,6 @@
       return `${os} · ${browser}`;
     }
 
-    function formatTime(ts) {
-      try {
-        const d = new Date(ts);
-        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }).toLowerCase();
-      } catch {
-        return 'just now';
-      }
-    }
-
     function detectPublicBaseUrl() {
       try {
         const { protocol, hostname, origin, pathname } = window.location;
@@ -489,7 +475,6 @@
       return `${rawBase}?qr=${encodeURIComponent(campaign.slug)}&to=${encodeURIComponent(campaign.targetUrl)}`;
     }
 
-    // Strictly render ONE clean QR code inside #qr-canvas-holder
     function renderQrCode() {
       const campaign = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
       activeQrSlugBadge.textContent = campaign.slug;
@@ -534,7 +519,6 @@
       }
     }
 
-    // Download crisp PNG with generous white quiet-zone padding
     function downloadQrPng() {
       const sourceCanvas = qrCanvasHolder.querySelector('canvas');
       if (!sourceCanvas) return;
@@ -559,7 +543,6 @@
       showToast('png downloaded');
     }
 
-    // Render dashboard lists and metrics
     function renderDashboard() {
       const campaigns = Array.from(campaignsMap.values()).sort((a, b) => (b.count || 0) - (a.count || 0));
       const totalScans = campaigns.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
@@ -569,7 +552,6 @@
       totalCampaignsCount.textContent = String(campaigns.length);
       selectedCampaignCount.textContent = String(selected.count || 0);
 
-      // Campaigns list
       campaignsList.innerHTML = '';
       campaigns.forEach((c) => {
         const isActive = c.slug === selectedSlug;
@@ -615,42 +597,42 @@
       });
 
       // Recent scans feed
-const rawLogs = Array.isArray(selected.logs) ? selected.logs : [];
-const sortedLogs = [...rawLogs]
-  .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
-  .slice(0, 20);
+      const rawLogs = Array.isArray(selected.logs) ? selected.logs : [];
+      const sortedLogs = [...rawLogs]
+        .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+        .slice(0, 20);
 
-recentScansBadge.textContent = `${sortedLogs.length} ${sortedLogs.length === 1 ? 'event' : 'events'}`;
+      recentScansBadge.textContent = `${sortedLogs.length} ${sortedLogs.length === 1 ? 'event' : 'events'}`;
 
-if (sortedLogs.length === 0) {
-  recentScansList.innerHTML = `
-    <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
-      no scans recorded yet
-    </div>
-  `;
-} else {
-  recentScansList.innerHTML = sortedLogs
-    .map((log) => {
-      const timeLabel = log && log.ts
-        ? new Date(Number(log.ts)).toLocaleString()
-        : 'just now';
-      const uaLabel = log && log.ua ? String(log.ua) : 'unknown device';
-      const safeUa = uaLabel.replace(/"/g, '&quot;');
-
-      return `
-        <div class="flex items-center justify-between gap-4 px-5 py-3 font-mono text-[11px]">
-          <div class="min-w-0">
-            <span class="font-medium text-[#0a0a0a]">${selected.slug || selectedSlug}</span>
-            <span class="ml-2 text-neutral-400 truncate" title="${safeUa}">${uaLabel}</span>
+      if (sortedLogs.length === 0) {
+        recentScansList.innerHTML = `
+          <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
+            no scans recorded yet
           </div>
-          <span class="shrink-0 text-[10px] text-neutral-400">${timeLabel}</span>
-        </div>
-      `;
-    })
-    .join('');
-}
+        `;
+      } else {
+        recentScansList.innerHTML = sortedLogs
+          .map((log) => {
+            const timeLabel = log && log.ts
+              ? new Date(Number(log.ts)).toLocaleString()
+              : 'just now';
+            const uaLabel = log && log.ua ? String(log.ua) : 'unknown device';
+            const safeUa = uaLabel.replace(/"/g, '&quot;');
 
-    // Firestore operations (strict /artifacts/{appId}/public/data/ paths)
+            return `
+              <div class="flex items-center justify-between gap-4 px-5 py-3 font-mono text-[11px]">
+                <div class="min-w-0">
+                  <span class="font-medium text-[#0a0a0a]">${selected.slug || selectedSlug}</span>
+                  <span class="ml-2 text-neutral-400 truncate" title="${safeUa}">${uaLabel}</span>
+                </div>
+                <span class="shrink-0 text-[10px] text-neutral-400">${timeLabel}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+
     async function saveCampaign(slug, targetUrl) {
       const cleanSlug = sanitizeSlug(slug);
       const existing = campaignsMap.get(cleanSlug);
@@ -658,6 +640,7 @@ if (sortedLogs.length === 0) {
         slug: cleanSlug,
         targetUrl,
         count: existing ? existing.count || 0 : 0,
+        logs: existing && Array.isArray(existing.logs) ? existing.logs : [],
         createdAt: existing ? existing.createdAt || Date.now() : Date.now(),
       };
       campaignsMap.set(cleanSlug, data);
@@ -668,7 +651,12 @@ if (sortedLogs.length === 0) {
       if (!useLocalFallback && db && user) {
         try {
           const ref = doc(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns', cleanSlug);
-          await setDoc(ref, data, { merge: true });
+          await setDoc(ref, {
+            slug: cleanSlug,
+            targetUrl,
+            count: data.count,
+            createdAt: data.createdAt,
+          }, { merge: true });
         } catch (err) {
           console.error('save campaign error:', err);
         }
@@ -681,18 +669,23 @@ if (sortedLogs.length === 0) {
         slug: cleanSlug,
         targetUrl: targetUrl || DEFAULT_CAMPAIGN.targetUrl,
         count: 0,
+        logs: [],
         createdAt: Date.now(),
       };
       const newCount = (Number(current.count) || 0) + 1;
+      const nowTs = Date.now();
+      const uaString = navigator.userAgent || 'unknown device';
       const logEntry = {
         slug: cleanSlug,
-        timestamp: Date.now(),
-        device: summarizeUserAgent(navigator.userAgent),
-        userAgent: navigator.userAgent || '',
+        ts: nowTs,
+        ua: uaString,
+        timestamp: nowTs,
+        device: summarizeUserAgent(uaString),
+        userAgent: uaString,
       };
 
-      // Optimistic local update
       current.count = newCount;
+      current.logs = [logEntry, ...(Array.isArray(current.logs) ? current.logs : [])].slice(0, 20);
       campaignsMap.set(cleanSlug, current);
       scanLogs.unshift(logEntry);
       renderDashboard();
@@ -706,7 +699,7 @@ if (sortedLogs.length === 0) {
               slug: cleanSlug,
               targetUrl: current.targetUrl,
               count: increment(1),
-              lastScannedAt: logEntry.timestamp,
+              lastScannedAt: nowTs,
             },
             { merge: true }
           );
@@ -749,7 +742,6 @@ if (sortedLogs.length === 0) {
         if (!user) return;
         setConnectionStatus(true, 'live');
 
-        // Seed default campaign if missing
         const campCol = collection(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns');
         const defaultRef = doc(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns', DEFAULT_CAMPAIGN.slug);
         await setDoc(
@@ -767,10 +759,12 @@ if (sortedLogs.length === 0) {
             snap.forEach((d) => {
               const data = d.data();
               if (data && data.slug) {
+                const existing = campaignsMap.get(data.slug);
                 campaignsMap.set(data.slug, {
                   slug: data.slug,
                   targetUrl: data.targetUrl || DEFAULT_CAMPAIGN.targetUrl,
                   count: Number(data.count) || 0,
+                  logs: existing && Array.isArray(existing.logs) ? existing.logs : [],
                   createdAt: data.createdAt || Date.now(),
                 });
               }
@@ -803,7 +797,6 @@ if (sortedLogs.length === 0) {
       }
     }
 
-    // Parse ?qr=<slug> or #qr=<slug> (optional &to=<url>)
     function parseTrackingParams() {
       const searchParams = new URLSearchParams(window.location.search);
       let qr = searchParams.get('qr');
@@ -857,7 +850,6 @@ if (sortedLogs.length === 0) {
       }, 1500);
     }
 
-    // Event Listeners
     modeTrackedBtn.addEventListener('click', () => {
       qrMode = 'tracked';
       modeTrackedBtn.className = 'bg-[#0a0a0a] px-3 py-2 font-mono text-[11px] text-white transition';
@@ -901,58 +893,25 @@ if (sortedLogs.length === 0) {
       closeModal();
       showToast(`created campaign ${slug}`);
     });
-     async function syncRedisStats(slug = 'perfectwhitetee') {
-  try {
-    const res = await fetch(`/api/stats?qr=${encodeURIComponent(slug)}`);
-    if (!res.ok) return;
-    const data = await res.json();
 
-    const existing = campaignsMap.get(slug) || { ...DEFAULT_CAMPAIGN, slug };
-    campaignsMap.set(slug, {
-  ...existing,
-  count: Number(data.count) || 0,
-  logs: Array.isArray(data.logs) ? data.logs : []
-});
-    renderDashboard();
-  } catch (err) {
-    console.error('Failed to sync Redis stats:', err);
-  }
-}
-    function renderRecentScans() {
-  const recentScansBadge = document.getElementById('recentScansBadge');
-  const recentScansList = document.getElementById('recentScansList');
-  if (!recentScansBadge || !recentScansList) return;
+    async function syncRedisStats(slug = 'perfectwhitetee') {
+      try {
+        const res = await fetch(`/api/stats?qr=${encodeURIComponent(slug)}`);
+        if (!res.ok) return;
+        const data = await res.json();
 
-  const campaign = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
-  const logs = Array.isArray(campaign.logs) ? campaign.logs : [];
+        const existing = campaignsMap.get(slug) || { ...DEFAULT_CAMPAIGN, slug };
+        campaignsMap.set(slug, {
+          ...existing,
+          count: Number(data.count) || 0,
+          logs: Array.isArray(data.logs) ? data.logs : [],
+        });
+        renderDashboard();
+      } catch (err) {
+        console.error('Failed to sync Redis stats:', err);
+      }
+    }
 
-  recentScansBadge.textContent = `${logs.length} ${logs.length === 1 ? 'event' : 'events'}`;
-
-  if (logs.length === 0) {
-    recentScansList.innerHTML = `
-      <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
-        no scans recorded yet
-      </div>
-    `;
-    return;
-  }
-
-  recentScansList.innerHTML = logs.map((entry) => {
-    const timeLabel = entry && entry.ts
-      ? new Date(Number(entry.ts)).toLocaleString()
-      : 'just now';
-    const uaLabel = entry && entry.ua ? String(entry.ua) : 'unknown device';
-    const safeUa = uaLabel.replace(/"/g, '&quot;');
-
-    return `
-      <div class="px-5 py-3 flex flex-col gap-0.5 font-mono text-[11px]">
-        <div class="text-neutral-800">${timeLabel}</div>
-        <div class="text-[10px] text-neutral-400 truncate" title="${safeUa}">${uaLabel}</div>
-      </div>
-    `;
-  }).join('');
-}
-    // Boot
     (async function boot() {
       const detected = detectPublicBaseUrl();
       if (detected) {
