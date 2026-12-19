@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>qr scan counter — perfectwhitetee</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & DM Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['DM Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      background-color: #fafafa;
+      color: #0a0a0a;
+      font-family: 'Inter', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Guarantee strictly ONE crisp QR image/canvas inside the holder */
+    #qr-canvas-holder {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      padding: 20px;
+    }
+    #qr-canvas-holder canvas {
+      display: block !important;
+      width: 220px !important;
+      height: 220px !important;
+      image-rendering: pixelated;
+    }
+    #qr-canvas-holder img {
+      display: none !important;
+    }
+
+    /* Redirect progress bar animation */
+    @keyframes fillBar {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+    .redirect-progress {
+      animation: fillBar 1.5s linear forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#fafafa] text-[#0a0a0a]">
+
+  <!-- ==================== REDIRECT MODE VIEW (?qr= / #qr=) ==================== -->
+  <div id="redirectView" class="hidden min-h-screen items-center justify-center px-4 py-12">
+    <div class="w-full max-w-md border border-[#0a0a0a] bg-white">
+      <div class="flex items-center justify-between border-b border-neutral-200 px-6 py-3.5">
+        <span class="font-mono text-[11px] text-neutral-500">tracking redirect</span>
+        <span id="redirectSlugLabel" class="font-mono text-[11px] font-medium text-[#0a0a0a]">perfectwhitetee</span>
+      </div>
+
+      <div class="px-6 py-8">
+        <div class="flex items-center justify-between">
+          <p class="font-mono text-[11px] text-neutral-500">redirecting in 1.5s</p>
+          <span class="font-mono text-[11px] text-neutral-500">scan #<span id="redirectLiveCount" class="font-medium text-[#0a0a0a]">—</span></span>
+        </div>
+
+        <h1 id="redirectTitle" class="mt-2 text-2xl font-semibold tracking-tight lowercase">
+          taking you to perfectwhitetee
+        </h1>
+        <p id="redirectUrlText" class="mt-1.5 break-all font-mono text-xs text-neutral-500">
+          https://perfectwhitetee.com
+        </p>
+
+        <div class="mt-6 h-[2px] w-full overflow-hidden bg-neutral-200">
+          <div id="redirectBar" class="h-full bg-[#0a0a0a]"></div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center gap-2.5">
+          <a
+            id="continueNowLink"
+            href="https://perfectwhitetee.com"
+            class="inline-flex items-center justify-center border border-[#0a0a0a] bg-[#0a0a0a] px-4 py-2 font-mono text-xs text-white transition hover:bg-neutral-800"
+          >
+            continue now &rarr;
+          </a>
+          <button
+            id="stayOnDashboardBtn"
+            type="button"
+            class="inline-flex items-center justify-center border border-neutral-300 bg-white px-4 py-2 font-mono text-xs text-[#0a0a0a] transition hover:border-[#0a0a0a]"
+          >
+            open dashboard
+          </button>
+        </div>
+
+        <p id="redirectStatusNote" class="mt-5 font-mono text-[10px] text-neutral-400">
+          logging scan...
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN DASHBOARD VIEW ==================== -->
+  <div id="dashboardView" class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+
+    <!-- Header -->
+    <header class="flex flex-col gap-4 border-b border-[#0a0a0a] pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <p class="font-mono text-[11px] text-neutral-500">live tracker</p>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight lowercase sm:text-3xl">
+          qr scan counter
+        </h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2 border border-neutral-200 bg-white px-3 py-1.5 font-mono text-[11px] text-neutral-600">
+          <span id="statusDot" class="h-1.5 w-1.5 rounded-full bg-neutral-400"></span>
+          <span id="statusText">connecting</span>
+        </div>
+        <button
+          id="openNewCampaignBtn"
+          type="button"
+          class="border border-[#0a0a0a] bg-[#0a0a0a] px-3.5 py-1.5 font-mono text-[11px] text-white transition hover:bg-neutral-800"
+        >
+          + new campaign
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Grid -->
+    <main class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+
+      <!-- Left Column: QR Code Generator -->
+      <section class="lg:col-span-5">
+        <div class="border border-[#0a0a0a] bg-white">
+          <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3">
+            <span class="font-mono text-[11px] text-neutral-500">qr code</span>
+            <span id="activeQrSlugBadge" class="font-mono text-[11px] font-medium text-[#0a0a0a]">perfectwhitetee</span>
+          </div>
+
+          <div class="p-5 sm:p-6">
+            <!-- Mode Toggle -->
+            <div class="grid grid-cols-2 border border-[#0a0a0a]">
+              <button
+                id="modeTrackedBtn"
+                type="button"
+                class="bg-[#0a0a0a] px-3 py-2 font-mono text-[11px] text-white transition"
+              >
+                tracked redirect
+              </button>
+              <button
+                id="modeDirectBtn"
+                type="button"
+                class="bg-white px-3 py-2 font-mono text-[11px] text-neutral-600 transition hover:text-[#0a0a0a]"
+              >
+                direct test
+              </button>
+            </div>
+
+            <!-- Single Clean QR Display -->
+            <div class="mt-5 flex min-h-[268px] flex-col items-center justify-center border border-neutral-200 bg-white p-2">
+              <div id="qr-canvas-holder" aria-label="scannable qr code"></div>
+              <p id="qrPlaceholderMsg" class="hidden max-w-[220px] text-center font-mono text-[11px] leading-relaxed text-neutral-400">
+                enter a hosted https:// base url below to generate a tracked qr code
+              </p>
+            </div>
+
+            <!-- Base Tracking URL Input -->
+            <div class="mt-5">
+              <div class="flex items-center justify-between">
+                <label for="inputBaseUrl" class="font-mono text-[11px] text-neutral-500">base tracking url</label>
+                <span id="encodedModeTag" class="font-mono text-[10px] text-neutral-400">tracked</span>
+              </div>
+              <input
+                id="inputBaseUrl"
+                type="url"
+                placeholder="https://your-site.netlify.app"
+                class="mt-1.5 block w-full border border-neutral-300 bg-[#fafafa] px-3 py-2 font-mono text-xs text-[#0a0a0a] placeholder-neutral-400 focus:border-[#0a0a0a] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <!-- Encoded String Preview -->
+            <div class="mt-3 border border-neutral-200 bg-[#fafafa] px-3 py-2">
+              <p id="encodedStringBox" class="break-all font-mono text-[11px] text-neutral-700 select-all">—</p>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                id="btnDownloadQr"
+                type="button"
+                class="border border-[#0a0a0a] bg-[#0a0a0a] px-3 py-2.5 font-mono text-[11px] text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                download png
+              </button>
+              <button
+                id="btnCopyLink"
+                type="button"
+                class="border border-[#0a0a0a] bg-white px-3 py-2.5 font-mono text-[11px] text-[#0a0a0a] transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                copy link
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Metrics, Campaigns & Activity -->
+      <section class="flex flex-col gap-6 lg:col-span-7">
+
+        <!-- Stat Strip -->
+        <div class="grid grid-cols-2 border border-[#0a0a0a] bg-white sm:grid-cols-3">
+          <div class="border-b border-r border-neutral-200 p-5 sm:border-b-0">
+            <p class="font-mono text-[11px] text-neutral-500">total scans</p>
+            <p id="totalScansCount" class="mt-2 font-mono text-3xl font-medium tracking-tight">0</p>
+          </div>
+          <div class="border-b border-neutral-200 p-5 sm:border-b-0 sm:border-r">
+            <p class="font-mono text-[11px] text-neutral-500">campaigns</p>
+            <p id="totalCampaignsCount" class="mt-2 font-mono text-3xl font-medium tracking-tight">1</p>
+          </div>
+          <div class="col-span-2 p-5 sm:col-span-1">
+            <p class="font-mono text-[11px] text-neutral-500">selected count</p>
+            <p id="selectedCampaignCount" class="mt-2 font-mono text-3xl font-medium tracking-tight">0</p>
+          </div>
+        </div>
+
+        <!-- Campaigns List -->
+        <div class="border border-[#0a0a0a] bg-white">
+          <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3">
+            <span class="font-mono text-[11px] text-neutral-500">campaigns</span>
+            <span class="font-mono text-[10px] text-neutral-400">click to preview qr</span>
+          </div>
+          <div id="campaignsList" class="divide-y divide-neutral-200">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Recent Scan Activity Feed -->
+        <div class="border border-[#0a0a0a] bg-white">
+          <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3">
+            <span class="font-mono text-[11px] text-neutral-500">recent scans</span>
+            <span id="recentScansBadge" class="font-mono text-[10px] text-neutral-400">0 events</span>
+          </div>
+          <div id="recentScansList" class="max-h-72 divide-y divide-neutral-200 overflow-y-auto">
+            <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
+              no scans recorded yet
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== NEW CAMPAIGN MODAL ==================== -->
+  <div id="newCampaignModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/40 p-4">
+    <div class="w-full max-w-md border border-[#0a0a0a] bg-white">
+      <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5">
+        <span class="font-mono text-xs font-medium">new campaign</span>
+        <button id="closeModalBtn" type="button" class="font-mono text-xs text-neutral-500 hover:text-[#0a0a0a]">close</button>
+      </div>
+      <form id="newCampaignForm" class="space-y-4 p-5">
+        <div>
+          <label for="newSlugInput" class="block font-mono text-[11px] text-neutral-500">campaign slug</label>
+          <input
+            id="newSlugInput"
+            type="text"
+            required
+            placeholder="spring-drop"
+            class="mt-1.5 block w-full border border-neutral-300 bg-[#fafafa] px-3 py-2 font-mono text-xs focus:border-[#0a0a0a] focus:bg-white focus:outline-none"
+          />
+        </div>
+        <div>
+          <label for="newTargetUrlInput" class="block font-mono text-[11px] text-neutral-500">destination url</label>
+          <input
+            id="newTargetUrlInput"
+            type="url"
+            required
+            placeholder="https://example.com"
+            class="mt-1.5 block w-full border border-neutral-300 bg-[#fafafa] px-3 py-2 font-mono text-xs focus:border-[#0a0a0a] focus:bg-white focus:outline-none"
+          />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button
+            id="cancelModalBtn"
+            type="button"
+            class="border border-neutral-300 bg-white px-4 py-2 font-mono text-[11px] text-neutral-600 hover:border-[#0a0a0a] hover:text-[#0a0a0a]"
+          >
+            cancel
+          </button>
+          <button
+            type="submit"
+            class="border border-[#0a0a0a] bg-[#0a0a0a] px-4 py-2 font-mono text-[11px] text-white hover:bg-neutral-800"
+          >
+            create campaign
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 right-5 z-50 translate-y-2 border border-[#0a0a0a] bg-[#0a0a0a] px-4 py-2 font-mono text-[11px] text-white opacity-0 transition-all duration-200"
+  ></div>
+
+  <!-- ==================== APP SCRIPT (MODULE) ==================== -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      addDoc,
+      onSnapshot,
+      increment,
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    // Default pre-loaded campaign
+    const DEFAULT_CAMPAIGN = {
+      slug: 'perfectwhitetee',
+      targetUrl: 'https://perfectwhitetee.com',
+      count: 0,
+      createdAt: Date.now(),
+    };
+
+    // App state
+    let db = null;
+    let auth = null;
+    let user = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    let useLocalFallback = false;
+
+    const campaignsMap = new Map();
+    campaignsMap.set(DEFAULT_CAMPAIGN.slug, { ...DEFAULT_CAMPAIGN });
+    let scanLogs = [];
+    let selectedSlug = DEFAULT_CAMPAIGN.slug;
+    let qrMode = 'tracked'; // 'tracked' | 'direct'
+    let lastEncodedString = '';
+    let lastRenderedQrKey = '';
+    let redirectTimer = null;
+
+    // DOM elements
+    const redirectView = document.getElementById('redirectView');
+    const dashboardView = document.getElementById('dashboardView');
+    const redirectSlugLabel = document.getElementById('redirectSlugLabel');
+    const redirectTitle = document.getElementById('redirectTitle');
+    const redirectUrlText = document.getElementById('redirectUrlText');
+    const redirectLiveCount = document.getElementById('redirectLiveCount');
+    const redirectBar = document.getElementById('redirectBar');
+    const continueNowLink = document.getElementById('continueNowLink');
+    const stayOnDashboardBtn = document.getElementById('stayOnDashboardBtn');
+    const redirectStatusNote = document.getElementById('redirectStatusNote');
+
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const activeQrSlugBadge = document.getElementById('activeQrSlugBadge');
+    const modeTrackedBtn = document.getElementById('modeTrackedBtn');
+    const modeDirectBtn = document.getElementById('modeDirectBtn');
+    const qrCanvasHolder = document.getElementById('qr-canvas-holder');
+    const qrPlaceholderMsg = document.getElementById('qrPlaceholderMsg');
+    const inputBaseUrl = document.getElementById('inputBaseUrl');
+    const encodedModeTag = document.getElementById('encodedModeTag');
+    const encodedStringBox = document.getElementById('encodedStringBox');
+    const btnDownloadQr = document.getElementById('btnDownloadQr');
+    const btnCopyLink = document.getElementById('btnCopyLink');
+
+    const totalScansCount = document.getElementById('totalScansCount');
+    const totalCampaignsCount = document.getElementById('totalCampaignsCount');
+    const selectedCampaignCount = document.getElementById('selectedCampaignCount');
+    const campaignsList = document.getElementById('campaignsList');
+    const recentScansList = document.getElementById('recentScansList');
+    const recentScansBadge = document.getElementById('recentScansBadge');
+
+    const openNewCampaignBtn = document.getElementById('openNewCampaignBtn');
+    const newCampaignModal = document.getElementById('newCampaignModal');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const cancelModalBtn = document.getElementById('cancelModalBtn');
+    const newCampaignForm = document.getElementById('newCampaignForm');
+    const newSlugInput = document.getElementById('newSlugInput');
+    const newTargetUrlInput = document.getElementById('newTargetUrlInput');
+    const toast = document.getElementById('toast');
+
+    // Helpers
+    function sanitizeSlug(raw) {
+      return String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'campaign';
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    function copyTextFallback(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('link copied');
+      } catch {
+        showToast('copy failed');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function summarizeUserAgent(ua) {
+      if (!ua) return 'unknown device';
+      const lower = ua.toLowerCase();
+      let os = 'desktop';
+      if (lower.includes('iphone')) os = 'iphone';
+      else if (lower.includes('ipad')) os = 'ipad';
+      else if (lower.includes('android')) os = 'android';
+      else if (lower.includes('mac os')) os = 'mac';
+      else if (lower.includes('windows')) os = 'windows';
+
+      let browser = 'browser';
+      if (lower.includes('crios') || lower.includes('chrome')) browser = 'chrome';
+      else if (lower.includes('safari') && !lower.includes('chrome')) browser = 'safari';
+      else if (lower.includes('firefox')) browser = 'firefox';
+      return `${os} · ${browser}`;
+    }
+
+    function formatTime(ts) {
+      try {
+        const d = new Date(ts);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }).toLowerCase();
+      } catch {
+        return 'just now';
+      }
+    }
+
+    function detectPublicBaseUrl() {
+      try {
+        const { protocol, hostname, origin, pathname } = window.location;
+        const isPublicHttps =
+          protocol === 'https:' &&
+          hostname &&
+          !hostname.includes('googleusercontent.com') &&
+          !hostname.includes('localhost') &&
+          hostname !== '127.0.0.1';
+        if (isPublicHttps) {
+          return origin + pathname.replace(/index\.html$/i, '').replace(/\/$/, '');
+        }
+      } catch {
+        // Ignore sandbox access errors
+      }
+      return '';
+    }
+
+    function getEncodedQrString() {
+      const campaign = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
+      if (qrMode === 'direct') {
+        return campaign.targetUrl;
+      }
+      const rawBase = inputBaseUrl.value.trim().replace(/\/+$/, '');
+      if (!rawBase || !/^https?:\/\//i.test(rawBase)) {
+        return '';
+      }
+      return `${rawBase}/?qr=${encodeURIComponent(campaign.slug)}`;
+    }
+
+    // Strictly render ONE clean QR code inside #qr-canvas-holder
+    function renderQrCode() {
+      const campaign = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
+      activeQrSlugBadge.textContent = campaign.slug;
+      encodedModeTag.textContent = qrMode === 'tracked' ? 'tracked' : 'direct';
+
+      const encoded = getEncodedQrString();
+      lastEncodedString = encoded;
+
+      if (!encoded) {
+        lastRenderedQrKey = '';
+        qrCanvasHolder.innerHTML = '';
+        qrCanvasHolder.classList.add('hidden');
+        qrPlaceholderMsg.classList.remove('hidden');
+        encodedStringBox.textContent = 'waiting for hosted https:// base url';
+        btnDownloadQr.disabled = true;
+        btnCopyLink.disabled = true;
+        return;
+      }
+
+      qrPlaceholderMsg.classList.add('hidden');
+      qrCanvasHolder.classList.remove('hidden');
+      encodedStringBox.textContent = encoded;
+      btnDownloadQr.disabled = false;
+      btnCopyLink.disabled = false;
+
+      if (encoded === lastRenderedQrKey && qrCanvasHolder.querySelector('canvas')) {
+        return;
+      }
+
+      lastRenderedQrKey = encoded;
+      qrCanvasHolder.innerHTML = '';
+
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrCanvasHolder, {
+          text: encoded,
+          width: 220,
+          height: 220,
+          colorDark: '#0a0a0a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H,
+        });
+      }
+    }
+
+    // Download crisp PNG with generous white quiet-zone padding
+    function downloadQrPng() {
+      const sourceCanvas = qrCanvasHolder.querySelector('canvas');
+      if (!sourceCanvas) return;
+
+      const padding = 48;
+      const size = sourceCanvas.width;
+      const out = document.createElement('canvas');
+      out.width = size + padding * 2;
+      out.height = size + padding * 2;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sourceCanvas, padding, padding, size, size);
+
+      const link = document.createElement('a');
+      link.download = `qr-${selectedSlug}-${qrMode}.png`;
+      link.href = out.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('png downloaded');
+    }
+
+    // Render dashboard lists and metrics
+    function renderDashboard() {
+      const campaigns = Array.from(campaignsMap.values()).sort((a, b) => (b.count || 0) - (a.count || 0));
+      const totalScans = campaigns.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+      const selected = campaignsMap.get(selectedSlug) || DEFAULT_CAMPAIGN;
+
+      totalScansCount.textContent = String(totalScans);
+      totalCampaignsCount.textContent = String(campaigns.length);
+      selectedCampaignCount.textContent = String(selected.count || 0);
+
+      // Campaigns list
+      campaignsList.innerHTML = '';
+      campaigns.forEach((c) => {
+        const isActive = c.slug === selectedSlug;
+        const row = document.createElement('div');
+        row.className = `flex flex-col gap-3 px-5 py-4 transition sm:flex-row sm:items-center sm:justify-between cursor-pointer ${
+          isActive ? 'bg-[#fafafa]' : 'bg-white hover:bg-[#fafafa]'
+        }`;
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-medium text-[#0a0a0a]">${c.slug}</span>
+              ${isActive ? '<span class="border border-[#0a0a0a] px-1.5 py-0.5 font-mono text-[9px] text-[#0a0a0a]">active</span>' : ''}
+            </div>
+            <p class="mt-0.5 truncate font-mono text-[11px] text-neutral-500">${c.targetUrl}</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="font-mono text-sm font-medium tabular-nums">${c.count || 0}</span>
+            <button
+              type="button"
+              data-test-slug="${c.slug}"
+              class="border border-neutral-300 bg-white px-2.5 py-1 font-mono text-[10px] text-[#0a0a0a] transition hover:border-[#0a0a0a]"
+            >
+              +1 test scan
+            </button>
+          </div>
+        `;
+
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-test-slug]')) return;
+          selectedSlug = c.slug;
+          renderDashboard();
+          renderQrCode();
+        });
+
+        const testBtn = row.querySelector('[data-test-slug]');
+        testBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const res = await recordScanEvent(c.slug, c.targetUrl);
+          showToast(`+1 scan logged for ${c.slug} (${res.count})`);
+        });
+
+        campaignsList.appendChild(row);
+      });
+
+      // Recent scans feed
+      const sortedLogs = [...scanLogs].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 20);
+      recentScansBadge.textContent = `${sortedLogs.length} ${sortedLogs.length === 1 ? 'event' : 'events'}`;
+
+      if (sortedLogs.length === 0) {
+        recentScansList.innerHTML = `
+          <div class="px-5 py-6 text-center font-mono text-[11px] text-neutral-400">
+            no scans recorded yet
+          </div>
+        `;
+      } else {
+        recentScansList.innerHTML = sortedLogs
+          .map(
+            (log) => `
+            <div class="flex items-center justify-between gap-4 px-5 py-3 font-mono text-[11px]">
+              <div class="min-w-0">
+                <span class="font-medium text-[#0a0a0a]">${log.slug}</span>
+                <span class="ml-2 text-neutral-400">${log.device || 'device'}</span>
+              </div>
+              <span class="shrink-0 text-neutral-500 tabular-nums">${formatTime(log.timestamp)}</span>
+            </div>
+          `
+          )
+          .join('');
+      }
+    }
+
+    // Firestore operations (strict /artifacts/{appId}/public/data/ paths)
+    async function saveCampaign(slug, targetUrl) {
+      const cleanSlug = sanitizeSlug(slug);
+      const existing = campaignsMap.get(cleanSlug);
+      const data = {
+        slug: cleanSlug,
+        targetUrl,
+        count: existing ? existing.count || 0 : 0,
+        createdAt: existing ? existing.createdAt || Date.now() : Date.now(),
+      };
+      campaignsMap.set(cleanSlug, data);
+      selectedSlug = cleanSlug;
+      renderDashboard();
+      renderQrCode();
+
+      if (!useLocalFallback && db && user) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns', cleanSlug);
+          await setDoc(ref, data, { merge: true });
+        } catch (err) {
+          console.error('save campaign error:', err);
+        }
+      }
+    }
+
+    async function recordScanEvent(slug, targetUrl) {
+      const cleanSlug = sanitizeSlug(slug);
+      const current = campaignsMap.get(cleanSlug) || {
+        slug: cleanSlug,
+        targetUrl: targetUrl || DEFAULT_CAMPAIGN.targetUrl,
+        count: 0,
+        createdAt: Date.now(),
+      };
+      const newCount = (Number(current.count) || 0) + 1;
+      const logEntry = {
+        slug: cleanSlug,
+        timestamp: Date.now(),
+        device: summarizeUserAgent(navigator.userAgent),
+        userAgent: navigator.userAgent || '',
+      };
+
+      // Optimistic local update
+      current.count = newCount;
+      campaignsMap.set(cleanSlug, current);
+      scanLogs.unshift(logEntry);
+      renderDashboard();
+
+      if (!useLocalFallback && db && user) {
+        try {
+          const campRef = doc(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns', cleanSlug);
+          await setDoc(
+            campRef,
+            {
+              slug: cleanSlug,
+              targetUrl: current.targetUrl,
+              count: increment(1),
+              lastScannedAt: logEntry.timestamp,
+            },
+            { merge: true }
+          );
+          const logsCol = collection(db, 'artifacts', appId, 'public', 'data', 'qr_scans');
+          await addDoc(logsCol, logEntry);
+        } catch (err) {
+          console.error('record scan error:', err);
+        }
+      }
+
+      return { count: newCount };
+    }
+
+    function setConnectionStatus(live, label) {
+      statusDot.className = `h-1.5 w-1.5 rounded-full ${live ? 'bg-[#0a0a0a]' : 'bg-neutral-400'}`;
+      statusText.textContent = label;
+    }
+
+    async function initFirestore() {
+      if (typeof __firebase_config === 'undefined') {
+        useLocalFallback = true;
+        setConnectionStatus(false, 'local preview');
+        return;
+      }
+
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          user = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        }
+
+        if (!user) return;
+        setConnectionStatus(true, 'live');
+
+        // Seed default campaign if missing
+        const campCol = collection(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns');
+        const defaultRef = doc(db, 'artifacts', appId, 'public', 'data', 'qr_campaigns', DEFAULT_CAMPAIGN.slug);
+        await setDoc(
+          defaultRef,
+          {
+            slug: DEFAULT_CAMPAIGN.slug,
+            targetUrl: DEFAULT_CAMPAIGN.targetUrl,
+          },
+          { merge: true }
+        );
+
+        onSnapshot(
+          campCol,
+          (snap) => {
+            snap.forEach((d) => {
+              const data = d.data();
+              if (data && data.slug) {
+                campaignsMap.set(data.slug, {
+                  slug: data.slug,
+                  targetUrl: data.targetUrl || DEFAULT_CAMPAIGN.targetUrl,
+                  count: Number(data.count) || 0,
+                  createdAt: data.createdAt || Date.now(),
+                });
+              }
+            });
+            renderDashboard();
+            renderQrCode();
+          },
+          (err) => {
+            console.error('campaigns snapshot error:', err);
+          }
+        );
+
+        const logsCol = collection(db, 'artifacts', appId, 'public', 'data', 'qr_scans');
+        onSnapshot(
+          logsCol,
+          (snap) => {
+            const list = [];
+            snap.forEach((d) => list.push(d.data()));
+            scanLogs = list;
+            renderDashboard();
+          },
+          (err) => {
+            console.error('scans snapshot error:', err);
+          }
+        );
+      } catch (err) {
+        console.error('firebase init failed, using local mode:', err);
+        useLocalFallback = true;
+        setConnectionStatus(false, 'local preview');
+      }
+    }
+
+    // Parse ?qr=<slug> or #qr=<slug> (optional &to=<url>)
+    function parseTrackingParams() {
+      const searchParams = new URLSearchParams(window.location.search);
+      let qr = searchParams.get('qr');
+      let to = searchParams.get('to');
+
+      if (!qr && window.location.hash) {
+        const cleanHash = window.location.hash.replace(/^#/, '');
+        const hashParams = new URLSearchParams(cleanHash.includes('=') ? cleanHash : '');
+        qr = hashParams.get('qr') || qr;
+        to = hashParams.get('to') || to;
+      }
+      return { qr: qr ? sanitizeSlug(qr) : null, to: to || null };
+    }
+
+    function showDashboardView() {
+      if (redirectTimer) {
+        clearTimeout(redirectTimer);
+        redirectTimer = null;
+      }
+      redirectView.classList.add('hidden');
+      redirectView.classList.remove('flex');
+      dashboardView.classList.remove('hidden');
+      renderDashboard();
+      renderQrCode();
+    }
+
+    async function triggerRedirectMode(slug, toOverride) {
+      const existing = campaignsMap.get(slug);
+      const targetUrl = toOverride || (existing ? existing.targetUrl : DEFAULT_CAMPAIGN.targetUrl);
+
+      dashboardView.classList.add('hidden');
+      redirectView.classList.remove('hidden');
+      redirectView.classList.add('flex');
+
+      redirectSlugLabel.textContent = slug;
+      redirectTitle.textContent = `taking you to ${slug}`;
+      redirectUrlText.textContent = targetUrl;
+      continueNowLink.href = targetUrl;
+
+      redirectBar.classList.remove('redirect-progress');
+      void redirectBar.offsetWidth;
+      redirectBar.classList.add('redirect-progress');
+
+      const res = await recordScanEvent(slug, targetUrl);
+      redirectLiveCount.textContent = String(res.count);
+      redirectStatusNote.textContent = useLocalFallback ? 'scan logged locally.' : 'scan logged in real time.';
+
+      if (redirectTimer) clearTimeout(redirectTimer);
+      redirectTimer = setTimeout(() => {
+        window.location.href = targetUrl;
+      }, 1500);
+    }
+
+    // Event Listeners
+    modeTrackedBtn.addEventListener('click', () => {
+      qrMode = 'tracked';
+      modeTrackedBtn.className = 'bg-[#0a0a0a] px-3 py-2 font-mono text-[11px] text-white transition';
+      modeDirectBtn.className = 'bg-white px-3 py-2 font-mono text-[11px] text-neutral-600 transition hover:text-[#0a0a0a]';
+      renderQrCode();
+    });
+
+    modeDirectBtn.addEventListener('click', () => {
+      qrMode = 'direct';
+      modeDirectBtn.className = 'bg-[#0a0a0a] px-3 py-2 font-mono text-[11px] text-white transition';
+      modeTrackedBtn.className = 'bg-white px-3 py-2 font-mono text-[11px] text-neutral-600 transition hover:text-[#0a0a0a]';
+      renderQrCode();
+    });
+
+    inputBaseUrl.addEventListener('input', () => renderQrCode());
+    btnDownloadQr.addEventListener('click', downloadQrPng);
+    btnCopyLink.addEventListener('click', () => {
+      if (lastEncodedString) copyTextFallback(lastEncodedString);
+    });
+    stayOnDashboardBtn.addEventListener('click', showDashboardView);
+
+    const closeModal = () => {
+      newCampaignModal.classList.add('hidden');
+      newCampaignModal.classList.remove('flex');
+    };
+    openNewCampaignBtn.addEventListener('click', () => {
+      newCampaignModal.classList.remove('hidden');
+      newCampaignModal.classList.add('flex');
+      newSlugInput.focus();
+    });
+    closeModalBtn.addEventListener('click', closeModal);
+    cancelModalBtn.addEventListener('click', closeModal);
+
+    newCampaignForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const slug = sanitizeSlug(newSlugInput.value);
+      const url = newTargetUrlInput.value.trim();
+      if (!slug || !url) return;
+      await saveCampaign(slug, url);
+      newCampaignForm.reset();
+      closeModal();
+      showToast(`created campaign ${slug}`);
+    });
+
+    // Boot
+    (async function boot() {
+      const detected = detectPublicBaseUrl();
+      if (detected) {
+        inputBaseUrl.value = detected;
+      }
+
+      renderDashboard();
+      renderQrCode();
+      await initFirestore();
+
+      const { qr, to } = parseTrackingParams();
+      if (qr) {
+        await triggerRedirectMode(qr, to);
+      }
+    })();
+  </script>
+</body>
+</html>
